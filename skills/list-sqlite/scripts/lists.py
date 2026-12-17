@@ -5,7 +5,7 @@ Python 3.8+, stdlib only. Default DB: <repo root>/.ai/lists.db
 DB resolution order: --db > env LIST_DB > <repo root>/.ai/lists.db
 Repo root = nearest ancestor of cwd containing .git (dir or file); fallback cwd.
 """
-import argparse, json, os, sqlite3, sys
+import argparse, json, os, sqlite3, sys, tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -499,17 +499,25 @@ def cmd_restore(a, db):
     if db.exists():
         if not a.force:
             sys.exit(f"Target DB exists: {db}. Refusing to overwrite; pass --force "
-                     f"(the current DB is first saved as <db>.pre-restore-<timestamp>.bak).")
-        safety = db.with_name(f"{db.name}.pre-restore-{datetime.now().strftime('%Y%m%d-%H%M%S')}.bak")
-        cur = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
+                     f"(the current DB is first saved as <db>.pre-restore-<timestamp>-<unique>.bak).")
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        fd, name = tempfile.mkstemp(prefix=f"{db.name}.pre-restore-{stamp}-", suffix=".bak", dir=db.parent)
+        safety = Path(name)
         try:
-            bak = sqlite3.connect(safety)
+            os.close(fd)
+            cur = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
             try:
-                cur.backup(bak)
+                bak = sqlite3.connect(safety)
+                try:
+                    cur.backup(bak)
+                finally:
+                    bak.close()
             finally:
-                bak.close()
-        finally:
-            cur.close()
+                cur.close()
+            _check_db_file(safety, "Safety copy")
+        except BaseException:
+            safety.unlink(missing_ok=True)
+            raise
     db.parent.mkdir(parents=True, exist_ok=True)
     # Copy INTO the target through the backup API (one atomic write transaction), not by swapping files,
     # so a reader/writer holding the DB open never sees a half-written file.
