@@ -92,7 +92,7 @@ Behaviour:
 - `backup` uses the SQLite online backup API from a read-only connection, so it is safe while another process has the DB open (it captures committed data only, never a half-written file). It writes `<dest>.tmp`, runs `PRAGMA integrity_check` on it and only then renames it to `<dest>`; a failed backup leaves any existing destination untouched and no `.tmp` behind.
 - `backup` refuses a missing source DB (it never creates one), a destination equal to the source, and an existing destination unless `--force`.
 - `restore` validates the source first (opens, `integrity_check`, `lists`/`items` tables present, no foreign-key violations). If validation fails nothing is touched.
-- `restore` refuses to replace an existing DB without `--force`. With `--force` it first saves the current DB as `<db>.pre-restore-<timestamp>.bak` (next to the DB), then copies the backup in through the backup API and applies additive schema migrations, so a backup made by an older version of the skill still works.
+- `restore` refuses to replace an existing DB without `--force`. With `--force` it first saves the current DB as `<db>.pre-restore-<timestamp>-<unique>.bak` (next to the DB), using an exclusively created filename and validating the safety copy before replacing anything, then copies the backup in through the backup API and applies additive schema migrations, so a backup made by an older version of the skill still works.
 - Lists, item numbers/order/status/timestamps and custom field definitions and values are all preserved (the whole DB file content is copied).
 - Only pass `--force` to `restore` when the user asked to replace the current DB, and tell them where the `.pre-restore-*.bak` copy is.
 
